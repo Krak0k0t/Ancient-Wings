@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Maximize2, Minimize2, RotateCcw, X } from 'lucide-react';
+import { HelpCircle, Lock, Maximize2, Minimize2, RotateCcw, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getUiStrings, isRtlLanguage } from '../i18n/translations';
 import { LanguageCode, ShelfSlot } from '../types/game';
@@ -10,6 +10,7 @@ interface ShelfCatalogModalProps {
   isHookScene: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  onOpenGuide?: () => void;
   onClose?: () => void;
   onReturnToMenu?: () => void;
 }
@@ -20,6 +21,7 @@ export const ShelfCatalogModal: React.FC<ShelfCatalogModalProps> = ({
   isHookScene,
   isFullscreen,
   onToggleFullscreen,
+  onOpenGuide,
   onClose,
   onReturnToMenu,
 }) => {
@@ -47,6 +49,19 @@ export const ShelfCatalogModal: React.FC<ShelfCatalogModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onOpenGuide && (
+              <button
+                type="button"
+                data-testid="open-guide-btn"
+                onClick={onOpenGuide}
+                aria-label={ui.guideHintButton}
+                title={ui.guideHintButton}
+                className="px-2.5 py-2 rounded border border-[#c8964a]/45 bg-[#1d1711] hover:bg-[#2a2118] text-xs font-mono-tabular text-[#ffd993] flex items-center gap-1"
+              >
+                <HelpCircle className="w-4 h-4" />
+                <span>F1</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

@@ -40,6 +40,7 @@ export interface ThermalZone {
   height: number;
   lift: number;
   avoid?: boolean; // true for Chapter 1_3 sunrise glare thermal to skirt around
+  catapult?: boolean; // true for Chapter 1_7 high-impulse launch catapult plumes
 }
 
 export interface WaypointGate {
@@ -231,19 +232,19 @@ export function createChapterLayout(sceneId: SceneId): ChapterMissionLayout {
     default:
       return {
         sceneId: '1_7',
-        spawnPos: { x: 0, y: 28, z: 115 },
+        spawnPos: { x: 0, y: 95, z: 320 },
         spawnYaw: 0,
-        windVec: { x: 0, y: 0, z: 5.5 },
-        minAltitude: 5,
-        maxAltitude: 135,
+        windVec: { x: 0, y: 0, z: 4.0 },
+        minAltitude: 6,
+        maxAltitude: 520,
         thermals: [
-          { id: 'storm_updraft_1', pos: { x: -26, y: 10, z: 30 }, radius: 22, height: 95, lift: 11 },
-          { id: 'storm_updraft_2', pos: { x: 26, y: 10, z: 10 }, radius: 22, height: 95, lift: 11 },
+          { id: 'catapult_foot_w', pos: { x: -225, y: 8, z: -510 }, radius: 165, height: 390, lift: 92, catapult: true },
+          { id: 'catapult_foot_e', pos: { x: 225, y: 8, z: -510 }, radius: 165, height: 390, lift: 92, catapult: true },
         ],
         waypoints: [
-          { id: 'set_phase_1_gate', pos: { x: 0, y: 28, z: 48 }, radius: 20, labelRu: 'Фаза I: «Пустыня смотрит»', labelEn: 'Phase I: "The Desert Watches"', kind: 'checkpoint' },
-          { id: 'set_phase_2_silence', pos: { x: 0, y: 58, z: -10 }, radius: 22, labelRu: 'Фаза II: «Штормовое лицо» — уйди в верхнюю тишину', labelEn: 'Phase II: "Storm Face" — climb to the upper silence', kind: 'checkpoint' },
-          { id: 'set_phase_3_horus', pos: { x: 0, y: 36, z: -68 }, radius: 24, labelRu: 'Фаза III: «Тихий удар» — пропусти удар по знаку Гора', labelEn: 'Phase III: "Silent Strike" — yield at Horus’s wing sign', kind: 'horus' },
+          { id: 'set_phase_1_gate', pos: { x: 0, y: 95, z: -750 }, radius: 150, labelRu: 'Фаза I · Ноги и торс Колосса (3 трещины)', labelEn: 'Phase I · Colossus Legs & Torso (3 fissures)', kind: 'checkpoint' },
+          { id: 'set_phase_2_silence', pos: { x: 0, y: 295, z: -710 }, radius: 165, labelRu: 'Фаза II · Катапульты и плечи Сета (3 узла)', labelEn: 'Phase II · Catapults & Shoulders (3 joints)', kind: 'checkpoint' },
+          { id: 'set_phase_3_horus', pos: { x: 0, y: 395, z: -700 }, radius: 180, labelRu: 'Фаза III · Корона и Знак Гора', labelEn: 'Phase III · Crown Breach & Horus Sign', kind: 'horus' },
         ],
       };
   }
@@ -256,7 +257,7 @@ export function createInitialKinematics(sceneId: SceneId): GliderKinematics {
     yaw: layout.spawnYaw,
     pitch: 0.03,
     roll: 0,
-    speed: 26,
+    speed: sceneId === '1_7' ? 155 : 26,
     rudderAngle: 0,
     wingAngle: 0.05,
     surgeCooldown: 0,
@@ -284,6 +285,7 @@ function wrapAngleRad(angle: number): number {
 export interface StepFlightResult {
   kinematics: GliderKinematics;
   inThermal: boolean;
+  inCatapult: boolean;
   hitAvoidThermal: boolean;
   crashedToCheckpoint: boolean;
 }
@@ -297,10 +299,25 @@ export function stepFlightPhysics(
   input: FlightInput,
   layout: ChapterMissionLayout,
   difficulty: DifficultyLevel,
-  rawDt: number
+  rawDt: number,
+  options?: {
+    bossPhase?: 0 | 1 | 2 | 3;
+    bossPillarActive?: boolean;
+    setCrownActive?: boolean; // true during Phase 3A before Crown is shattered (full high-speed control)
+    inMesaSkim?: boolean; // high-speed skim behind/over a sandstone mesa
+    inCalmPocket?: boolean; // legacy alias mapped to high-speed skim when in 1_7
+    calmPocketAltitude?: number;
+    refreshSurgeCooldown?: boolean;
+  }
 ): StepFlightResult {
-  const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+  const safeDt = Number.isFinite(rawDt) ? rawDt : 0.016;
+  const dt = Math.min(Math.max(safeDt, 0.001), 0.05);
   const diffMult = getDifficultyMultiplier(difficulty);
+  // Frozen stillness ONLY applies once Phase 3B stillness begins (bossPhase === 3 && !setCrownActive)
+  const isSetPhase3Frozen =
+    layout.sceneId === '1_7' && options?.bossPhase === 3 && !options?.setCrownActive;
+  const isSetStormArena = layout.sceneId === '1_7' && !isSetPhase3Frozen;
+  const isMesaSlipstream = isSetStormArena && Boolean(options?.inMesaSkim || options?.inCalmPocket);
 
   const hasManualTurn = input.turnLeft || input.turnRight || Math.abs(input.touchX ?? 0) > 0.05;
   const hasManualPitch = input.pitchUp || input.pitchDown || Math.abs(input.touchY ?? 0) > 0.05;
@@ -314,65 +331,80 @@ export function stepFlightPhysics(
     const aim = input.aimTargetDir;
     const desiredYaw = Math.atan2(-aim.x, -aim.z);
     const yawDiff = wrapAngleRad(desiredYaw - prev.yaw);
-    const targetRudder = clamp(yawDiff * 0.95, -0.55, 0.55);
-    rudderAngle = damp(prev.rudderAngle, targetRudder, 8.5, dt);
+    const targetRudder = clamp(yawDiff * 0.95, -0.58, 0.58);
+    rudderAngle = damp(prev.rudderAngle, targetRudder, 8.8, dt);
 
-    const desiredPitch = clamp(Math.asin(clamp(aim.y, -0.9, 0.9)), -0.52, 0.56);
-    pitch = damp(prev.pitch, desiredPitch, 5.0, dt);
-    roll = damp(prev.roll, rudderAngle * 0.9, 5.5, dt);
+    const desiredPitch = clamp(Math.asin(clamp(aim.y, -0.9, 0.9)), -0.64, 0.72);
+    pitch = damp(prev.pitch, desiredPitch, isSetStormArena ? 6.8 : 5.0, dt);
+    roll = damp(prev.roll, rudderAngle * 0.92, 5.5, dt);
   } else {
-    // Rudder & turn control (vertical tail fin)
     const turnAxis =
       (input.turnLeft ? 1 : 0) -
       (input.turnRight ? 1 : 0) -
       (input.touchX ?? 0);
-    const targetRudder = clamp(turnAxis, -1, 1) * 0.55;
-    rudderAngle = damp(prev.rudderAngle, targetRudder, 9, dt);
+    const targetRudder = clamp(turnAxis, -1, 1) * 0.58;
+    rudderAngle = damp(prev.rudderAngle, targetRudder, 9.2, dt);
 
-    // Pitch / wing angle of attack
     const pitchAxis =
       (input.pitchUp ? 1 : 0) -
       (input.pitchDown ? 1 : 0) +
       (input.touchY ?? 0);
-    const targetPitch = clamp(prev.pitch + pitchAxis * 1.15 * dt, -0.58, 0.62);
-    // Preserve current trajectory smoothly when cursor aim is toggled off (no abrupt snap)
-    pitch = pitchAxis === 0 ? damp(prev.pitch, clamp(prev.pitch, -0.22, 0.28), 0.75, dt) : targetPitch;
-    // Smooth roll leveling when transitioning from banked turn to free flight
-    roll = damp(prev.roll, rudderAngle * 0.85, 3.8, dt);
+    const targetPitch = clamp(
+      prev.pitch + pitchAxis * (isSetStormArena ? 1.85 : 1.15) * dt,
+      isSetStormArena ? -0.72 : -0.62,
+      0.76
+    );
+    pitch =
+      pitchAxis === 0
+        ? isSetPhase3Frozen
+          ? damp(prev.pitch, 0.01, 2.4, dt)
+          : damp(prev.pitch, clamp(prev.pitch, -0.24, 0.30), 0.75, dt)
+        : targetPitch;
+    roll = damp(
+      prev.roll,
+      rudderAngle * (isSetPhase3Frozen ? 0.38 : 0.88),
+      isSetPhase3Frozen ? 5.2 : 3.8,
+      dt
+    );
   }
 
-  const yawRate = rudderAngle * 1.95;
-  const yaw = prev.yaw + yawRate * dt;
+  const yawRate = rudderAngle * (isSetPhase3Frozen ? 0.22 : 2.05);
+  let yaw = prev.yaw + yawRate * dt;
   const wingAngle = damp(prev.wingAngle, pitch * 0.6 + 0.05, 8, dt);
 
   // Wing Surge (Right-click / Space)
-  let surgeCooldown = Math.max(0, prev.surgeCooldown - dt);
+  let surgeCooldown = options?.refreshSurgeCooldown
+    ? 0
+    : Math.max(0, prev.surgeCooldown - dt);
   let surgeTimer = Math.max(0, prev.surgeTimer - dt);
   let surgeBoost = 0;
   let surgeLift = 0;
   if (input.wingSurge && surgeCooldown <= 0) {
-    surgeCooldown = 1.6;
-    surgeTimer = 0.42;
+    surgeCooldown = 1.4;
+    surgeTimer = 0.45;
   }
   if (surgeTimer > 0) {
-    surgeBoost = 12;
-    surgeLift = 8.5;
+    surgeBoost = isSetStormArena ? 68 : 12;
+    surgeLift = isSetStormArena ? 32 : 8.5;
   }
 
-  // Speed dynamics: diving accelerates, climbing/braking slows, stays above stall
-  const baseCruise = input.brakeHold ? 18 : 27;
-  const targetSpeed = clamp(baseCruise - Math.sin(pitch) * 14 + surgeBoost, 15, 46);
-  const speed = damp(prev.speed, targetSpeed, 3.2, dt);
-
-  // Check thermals
+  // Check thermals & Set Catapult Plumes (high-speed upward launch toward chest/shoulders/head!)
   let thermalLift = 0;
   let inThermal = false;
+  let inCatapult = false;
   let hitAvoidThermal = false;
-  for (const t of layout.thermals) {
+
+  for (let i = 0; i < layout.thermals.length; i++) {
+    const t = layout.thermals[i];
     const d = distXZ(prev.pos, t.pos);
-    if (d <= t.radius && prev.pos.y >= t.pos.y - 4 && prev.pos.y <= t.pos.y + t.height) {
+    if (d <= t.radius && prev.pos.y >= t.pos.y - 6 && prev.pos.y <= t.pos.y + t.height) {
       if (t.avoid) {
         hitAvoidThermal = true;
+      } else if (t.catapult && isSetStormArena) {
+        inThermal = true;
+        inCatapult = true;
+        thermalLift += t.lift;
+        pitch = damp(pitch, Math.max(pitch, 0.36), 3.2, dt);
       } else {
         inThermal = true;
         thermalLift += t.lift;
@@ -380,25 +412,84 @@ export function stepFlightPhysics(
     }
   }
 
+  // Central foot Catapult (x=0, z=-520) active in Phase 2 & Phase 3A (and compatible with bossPillarActive flag)
+  if (isSetStormArena && options?.bossPillarActive) {
+    const pdPrimary = Math.hypot(prev.pos.x - 0, prev.pos.z - -520);
+    const pdCompat = Math.hypot(prev.pos.x - 0, prev.pos.z - -200);
+    if ((pdPrimary <= 195 || pdCompat <= 240) && prev.pos.y <= 415) {
+      inThermal = true;
+      inCatapult = true;
+      thermalLift += 104;
+      pitch = damp(pitch, Math.max(pitch, 0.40), 3.6, dt);
+    }
+  }
+
+  // Mesa Skim Ramp Boost (high-speed breyushchy flight, zero passive parking)
+  const mesaSkimBoost = isMesaSlipstream && prev.speed >= 78 ? 34 : 0;
+  const mesaRampLift = isMesaSlipstream && prev.speed >= 78 ? 22 : 0;
+
+  const baseCruise = isSetPhase3Frozen
+    ? 2.2
+    : isSetStormArena
+      ? inCatapult
+        ? 192
+        : input.brakeHold
+          ? 76
+          : 158
+      : input.brakeHold
+        ? 18
+        : 27;
+  const targetSpeed = isSetPhase3Frozen
+    ? clamp(baseCruise - Math.sin(pitch) * 1.0, 0.8, 3.8)
+    : clamp(
+        baseCruise - Math.sin(pitch) * (isSetStormArena ? 36 : 28) + surgeBoost + mesaSkimBoost,
+        isSetStormArena ? 60 : 15,
+        isSetStormArena ? 245 : 46
+      );
+  const speedDampRate = isSetPhase3Frozen ? 2.4 : inCatapult ? 5.2 : 3.5;
+  const speed = damp(prev.speed, targetSpeed, speedDampRate, dt);
+
   // Forward direction vector in Three.js (-Z when yaw=0)
   const fx = -Math.sin(yaw) * Math.cos(pitch);
   const fy = Math.sin(pitch);
   const fz = -Math.cos(yaw) * Math.cos(pitch);
 
-  // Aerodynamic glide lift balances gravity at cruise speed; wind nudges subtly
-  const glideLift = (speed / 26) * 1.4 - 1.25;
-  const windFactor = 0.28 * diffMult;
+  const phase3WindHold = isSetPhase3Frozen ? (320 - prev.pos.y) * 0.65 : 0;
+  const glideLift = isSetPhase3Frozen
+    ? phase3WindHold
+    : (speed / (isSetStormArena ? 150 : 26)) * 1.4 - 1.25;
+  const windFactor = isSetPhase3Frozen ? 0 : 0.28 * diffMult;
+  const pitchLiftMult = 0.85;
 
-  const nx = prev.pos.x + (fx * speed + layout.windVec.x * windFactor) * dt;
+  let nx = prev.pos.x + (fx * speed + layout.windVec.x * windFactor) * dt;
   const ny = clamp(
-    prev.pos.y + (fy * speed * 0.85 + glideLift + thermalLift + surgeLift) * dt,
+    prev.pos.y + (fy * speed * pitchLiftMult + glideLift + thermalLift + surgeLift + mesaRampLift) * dt,
     0,
     layout.maxAltitude
   );
-  const nz = prev.pos.z + (fz * speed + layout.windVec.z * windFactor) * dt;
+  let nz = prev.pos.z + (fz * speed + layout.windVec.z * windFactor) * dt;
 
-  // Check ground/ceiling/world-bounds failure -> respawn at last checkpoint (failure is NOT death!)
-  const outOfBounds = Math.abs(nx) > 220 || nz > 210 || nz < -260;
+  // Circular storm wall containment at R = 2800m around SET_ARENA_CENTER (0, -320)
+  if (isSetStormArena) {
+    const relX = nx - 0;
+    const relZ = nz - -320;
+    const rad = Math.hypot(relX, relZ);
+    if (rad > 2740) {
+      const inwardYaw = Math.atan2(-relX, -relZ);
+      const diff = wrapAngleRad(inwardYaw - yaw);
+      yaw += diff * Math.min(1, dt * 4.4);
+      if (rad > 2810) {
+        const scale = 2810 / rad;
+        nx = relX * scale;
+        nz = -320 + relZ * scale;
+      }
+    }
+  }
+
+  const outOfBounds =
+    layout.sceneId === '1_7'
+      ? false
+      : Math.abs(nx) > 220 || nz > 210 || nz < -260;
   const hitGround = ny <= layout.minAltitude;
 
   if (hitGround || outOfBounds) {
@@ -409,10 +500,11 @@ export function stepFlightPhysics(
         yaw: prev.checkpointYaw,
         pitch: 0.04,
         roll: 0,
-        speed: 26,
+        speed: isSetStormArena ? 155 : 26,
         surgeTimer: 0,
       },
       inThermal: false,
+      inCatapult: false,
       hitAvoidThermal: false,
       crashedToCheckpoint: true,
     };
@@ -432,19 +524,20 @@ export function stepFlightPhysics(
       surgeTimer,
     },
     inThermal,
+    inCatapult,
     hitAvoidThermal,
     crashedToCheckpoint: false,
   };
 }
 
-export function respawnAtCheckpoint(k: GliderKinematics): GliderKinematics {
+export function respawnAtCheckpoint(k: GliderKinematics, resetSpeed = 26): GliderKinematics {
   return {
     ...k,
     pos: { ...k.checkpointPos },
     yaw: k.checkpointYaw,
     pitch: 0.04,
     roll: 0,
-    speed: 26,
+    speed: resetSpeed,
     surgeTimer: 0,
   };
 }

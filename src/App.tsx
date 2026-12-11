@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { BookSpreadScene } from './components/BookSpreadScene';
 import { ChapterSelectModal } from './components/ChapterSelectModal';
+import { ChapterTransitionOverlay } from './components/ChapterTransitionOverlay';
+import { FieldGuideModal } from './components/FieldGuideModal';
 import { FlightHud } from './components/FlightHud';
 import { MainMenu } from './components/MainMenu';
 import { PreFlightDialogueModal } from './components/PreFlightDialogueModal';
@@ -66,6 +68,108 @@ function createInitialHud(sceneId: SceneId, runId: number): HudFlightState {
     flightRunId: runId,
     cursorAimEnabled: true,
   };
+}
+
+function isSameHudState(a: HudFlightState, b: HudFlightState): boolean {
+  if (a === b) return true;
+  if (
+    a.sceneId !== b.sceneId ||
+    a.altitude !== b.altitude ||
+    a.speed !== b.speed ||
+    a.headingDeg !== b.headingDeg ||
+    a.windStrength !== b.windStrength ||
+    a.rudderAngleDeg !== b.rudderAngleDeg ||
+    a.wingAngleDeg !== b.wingAngleDeg ||
+    a.checkpointIndex !== b.checkpointIndex ||
+    a.totalCheckpoints !== b.totalCheckpoints ||
+    a.subMissionIndex !== b.subMissionIndex ||
+    a.taskLabel !== b.taskLabel ||
+    a.taskDetail !== b.taskDetail ||
+    a.modelCardNote !== b.modelCardNote ||
+    a.checkpointFlash !== b.checkpointFlash ||
+    a.bossPhase !== b.bossPhase ||
+    a.bossName !== b.bossName ||
+    a.bossSilenceWindow !== b.bossSilenceWindow ||
+    a.inThermal !== b.inThermal ||
+    a.nearAnomaly !== b.nearAnomaly ||
+    a.nearPortal !== b.nearPortal ||
+    a.offTrailWarning !== b.offTrailWarning ||
+    a.hostileAlert !== b.hostileAlert ||
+    a.canAdvanceScene !== b.canAdvanceScene ||
+    a.flightRunId !== b.flightRunId ||
+    a.cursorAimEnabled !== b.cursorAimEnabled ||
+    a.waypointDistanceM !== b.waypointDistanceM ||
+    a.waypointBearingDeg !== b.waypointBearingDeg ||
+    a.setStillnessWarning !== b.setStillnessWarning ||
+    a.bossWaveIndex !== b.bossWaveIndex ||
+    a.bossWaveTotal !== b.bossWaveTotal ||
+    a.bossActiveFace !== b.bossActiveFace ||
+    a.bossPillarActive !== b.bossPillarActive ||
+    a.bossManeuverHint !== b.bossManeuverHint ||
+    a.bossTargetOk !== b.bossTargetOk ||
+    a.bossBreathingText !== b.bossBreathingText ||
+    a.bossWeakPointsRemaining !== b.bossWeakPointsRemaining ||
+    a.bossWeakPointsTotal !== b.bossWeakPointsTotal ||
+    a.bossTargetLabel !== b.bossTargetLabel ||
+    a.bossNearMissFlash !== b.bossNearMissFlash ||
+    a.bossAntiStallWarning !== b.bossAntiStallWarning ||
+    a.bossCatapultReady !== b.bossCatapultReady ||
+    a.bossCrownExposed !== b.bossCrownExposed ||
+    a.bossSteadinessSec !== b.bossSteadinessSec ||
+    a.bossSteadinessOk !== b.bossSteadinessOk ||
+    a.bossRollDeg !== b.bossRollDeg ||
+    a.bossPitchDeg !== b.bossPitchDeg ||
+    a.bossHorusPromptReady !== b.bossHorusPromptReady ||
+    a.bossSafeInNiche !== b.bossSafeInNiche ||
+    a.bossFailureReason !== b.bossFailureReason
+  ) {
+    return false;
+  }
+  if (
+    a.activeDialogue?.speaker !== b.activeDialogue?.speaker ||
+    a.activeDialogue?.text !== b.activeDialogue?.text ||
+    a.activeDialogue?.stage !== b.activeDialogue?.stage
+  ) {
+    return false;
+  }
+  if (
+    Boolean(a.bossFaceStatus) !== Boolean(b.bossFaceStatus) ||
+    (a.bossFaceStatus &&
+      b.bossFaceStatus &&
+      (a.bossFaceStatus.eyes.hits !== b.bossFaceStatus.eyes.hits ||
+        a.bossFaceStatus.eyes.extinguished !== b.bossFaceStatus.eyes.extinguished ||
+        a.bossFaceStatus.nostrils.hits !== b.bossFaceStatus.nostrils.hits ||
+        a.bossFaceStatus.nostrils.extinguished !== b.bossFaceStatus.nostrils.extinguished ||
+        a.bossFaceStatus.mouth.hits !== b.bossFaceStatus.mouth.hits ||
+        a.bossFaceStatus.mouth.extinguished !== b.bossFaceStatus.mouth.extinguished))
+  ) {
+    return false;
+  }
+  if (
+    a.bossTelegraph?.active !== b.bossTelegraph?.active ||
+    a.bossTelegraph?.direction !== b.bossTelegraph?.direction ||
+    a.bossTelegraph?.label !== b.bossTelegraph?.label ||
+    a.bossTelegraph?.progress !== b.bossTelegraph?.progress ||
+    a.bossTelegraph?.bearingDeg !== b.bossTelegraph?.bearingDeg
+  ) {
+    return false;
+  }
+  if (
+    a.finale?.active !== b.finale?.active ||
+    a.finale?.shot !== b.finale?.shot ||
+    a.finale?.subtitleText !== b.finale?.subtitleText ||
+    a.finale?.memoryFlashStrength !== b.finale?.memoryFlashStrength ||
+    a.finale?.canSkip !== b.finale?.canSkip ||
+    a.finale?.holdSkipProgress !== b.finale?.holdSkipProgress ||
+    a.finale?.titleVisible !== b.finale?.titleVisible ||
+    a.finale?.showAdvanceButton !== b.finale?.showAdvanceButton ||
+    a.finale?.clayInspected !== b.finale?.clayInspected ||
+    a.finale?.starsInspected !== b.finale?.starsInspected ||
+    a.finale?.inspectingTarget !== b.finale?.inspectingTarget
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function parseBootstrapParams(): { autostart: boolean; targetScene: SceneId | null } {
@@ -147,8 +251,17 @@ export default function App() {
   const [showChapterSelect, setShowChapterSelect] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showShelf, setShowShelf] = useState(false);
+  const [showFieldGuide, setShowFieldGuide] = useState(false);
   const [heroClickNotice, setHeroClickNotice] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [assetStatus, setAssetStatus] = useState<{
+    progress: number;
+    stage: 'textures' | 'world' | 'shaders' | 'ready';
+  }>({ progress: 1, stage: 'ready' });
+  const [chapterTransition, setChapterTransition] = useState<{
+    targetId: SceneId;
+    progress: number;
+  } | null>(null);
   const [hud, setHud] = useState<HudFlightState>(() =>
     createInitialHud(boot.initialState.currentSceneId, boot.initialState.activeFlightRunId)
   );
@@ -158,6 +271,9 @@ export default function App() {
   const stateRef = useRef<PersistedGameState>(gameState);
   const screenRef = useRef<AppScreenMode>(screenMode);
   const preFlightRef = useRef<boolean>(preFlightLaunched);
+  const pausedBeforeGuideRef = useRef<boolean>(false);
+  const pendingTransitionTargetRef = useRef<SceneId | null>(null);
+  const lastAppliedSettingsRef = useRef<GameSettings | null>(null);
 
   stateRef.current = gameState;
   screenRef.current = screenMode;
@@ -171,6 +287,8 @@ export default function App() {
   // Sync audio volumes & engine settings
   useEffect(() => {
     soundEngine.setVolumes(gameState.settings.musicVolume, gameState.settings.sfxVolume);
+    if (lastAppliedSettingsRef.current === gameState.settings) return;
+    lastAppliedSettingsRef.current = gameState.settings;
     engineRef.current?.setSettings(
       gameState.settings.graphics,
       gameState.settings.difficulty,
@@ -183,10 +301,6 @@ export default function App() {
   useEffect(() => {
     if (screenMode === 'menu') {
       soundEngine.setTheme('menu');
-      return;
-    }
-    if (screenMode === 'transition') {
-      soundEngine.setTheme('excavation');
       return;
     }
     const id = gameState.currentSceneId;
@@ -267,7 +381,12 @@ export default function App() {
       mount,
       {
         onHudUpdate: (nextHud) => {
-          setHud(nextHud);
+          setHud((prev) => (isSameHudState(prev, nextHud) ? prev : nextHud));
+        },
+        onAssetProgress: (progress, stage) => {
+          setAssetStatus((prev) =>
+            prev.progress === progress && prev.stage === stage ? prev : { progress, stage }
+          );
         },
         onChapterProgressEvent: (ev) => {
           setGameState((prev) => {
@@ -336,7 +455,23 @@ export default function App() {
           setIsPaused(false);
           enterSceneInEngine(stateRef.current, preFlightRef.current);
         },
+        onChapterTransitionProgress: (progress) => {
+          const targetId = pendingTransitionTargetRef.current;
+          if (targetId) {
+            setChapterTransition({ targetId, progress });
+          }
+        },
+        onChapterTransitionComplete: () => {
+          pendingTransitionTargetRef.current = null;
+          setChapterTransition(null);
+          setScreenMode('active');
+          setIsPaused(false);
+          enterSceneInEngine(stateRef.current, preFlightRef.current);
+        },
         onRequestRestartFlight: () => {
+          if (stateRef.current.currentSceneId === '1_7' && engineRef.current?.restartCurrentSegment()) {
+            return;
+          }
           setGameState((prev) => {
             const restarted = restartCurrentFlight(prev);
             engineRef.current?.startFlightScene(
@@ -359,6 +494,7 @@ export default function App() {
     );
 
     engineRef.current = engine;
+    lastAppliedSettingsRef.current = stateRef.current.settings;
     engine.setSettings(
       stateRef.current.settings.graphics,
       stateRef.current.settings.difficulty,
@@ -397,15 +533,55 @@ export default function App() {
       setShowChapterSelect(false);
       setShowSettings(false);
       setShowShelf(false);
+      setShowFieldGuide(false);
       setScreenMode('transition');
       engineRef.current?.startMenuTransition();
     },
     []
   );
 
-  // Global keyboard shortcuts: Enter/Space to start on Title; Esc to close modals
+  const handleOpenGuide = useCallback(() => {
+    soundEngine.playUiClick();
+    setShowFieldGuide((open) => {
+      if (open) {
+        if (!pausedBeforeGuideRef.current) {
+          setIsPaused(false);
+          engineRef.current?.setPaused(false);
+        }
+        return false;
+      }
+      pausedBeforeGuideRef.current = isPaused;
+      if (screenRef.current === 'active' && !isPaused) {
+        setIsPaused(true);
+        engineRef.current?.setPaused(true);
+      }
+      return true;
+    });
+  }, [isPaused]);
+
+  const handleCloseGuide = useCallback(() => {
+    setShowFieldGuide(false);
+    if (screenRef.current === 'active' && !pausedBeforeGuideRef.current) {
+      setIsPaused(false);
+      engineRef.current?.setPaused(false);
+    }
+  }, []);
+
+  // Global keyboard shortcuts: F1 Field Guide (everywhere), Enter/Space on Title, Esc to close modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'F1') {
+        e.preventDefault();
+        handleOpenGuide();
+        return;
+      }
+      if (showFieldGuide) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          handleCloseGuide();
+        }
+        return;
+      }
       if (showSettings || showShelf || showChapterSelect) {
         if (e.code === 'Escape') {
           setShowChapterSelect(false);
@@ -427,6 +603,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     screenMode,
+    showFieldGuide,
     showChapterSelect,
     showSettings,
     showShelf,
@@ -434,6 +611,8 @@ export default function App() {
     gameState.flags.linesPlayed1_1,
     gameState.completedScenes.length,
     handleStartOrContinue,
+    handleOpenGuide,
+    handleCloseGuide,
   ]);
 
   const handleAdvanceBookLine = useCallback((sceneId: '1_1' | '1_2', nextCount: number) => {
@@ -504,6 +683,7 @@ export default function App() {
   const handleNextChapter = useCallback(
     (targetId: SceneId) => {
       const prev = stateRef.current;
+      const fromId = prev.currentSceneId;
       const advanced = nextScene(prev, targetId);
       if (advanced.currentSceneId === prev.currentSceneId) {
         return;
@@ -514,6 +694,30 @@ export default function App() {
       setPreFlightLaunched(!willBePreFlight);
       preFlightRef.current = !willBePreFlight;
       setIsPaused(false);
+
+      // Canon 8-12s continuous live 3D transitions for 1->2, 2->3, and 3->4
+      if (fromId === '1_1' && targetId === '1_2') {
+        pendingTransitionTargetRef.current = '1_2';
+        setChapterTransition({ targetId: '1_2', progress: 0 });
+        setScreenMode('transition');
+        engineRef.current?.startChapterTransition('1_to_2');
+        return;
+      }
+      if (fromId === '1_2' && targetId === '1_3') {
+        pendingTransitionTargetRef.current = '1_3';
+        setChapterTransition({ targetId: '1_3', progress: 0 });
+        setScreenMode('transition');
+        engineRef.current?.startChapterTransition('2_to_3');
+        return;
+      }
+      if (fromId === '1_3' && targetId === '1_4') {
+        pendingTransitionTargetRef.current = '1_4';
+        setChapterTransition({ targetId: '1_4', progress: 0 });
+        setScreenMode('transition');
+        engineRef.current?.startChapterTransition('3_to_4');
+        return;
+      }
+
       enterSceneInEngine(advanced, !willBePreFlight);
     },
     [enterSceneInEngine]
@@ -532,6 +736,9 @@ export default function App() {
   const handleRestartFlight = useCallback(() => {
     setIsPaused(false);
     engineRef.current?.setPaused(false);
+    if (stateRef.current.currentSceneId === '1_7' && engineRef.current?.restartCurrentSegment()) {
+      return;
+    }
     const restarted = restartCurrentFlight(stateRef.current);
     stateRef.current = restarted;
     setGameState(restarted);
@@ -598,11 +805,48 @@ export default function App() {
     }));
   }, []);
 
+  const handleToggleCursorAim = useCallback(() => {
+    engineRef.current?.toggleCursorAim();
+  }, []);
+
+  const handleResetCamera = useCallback(() => {
+    engineRef.current?.resetCamera();
+  }, []);
+
+  const handleOpenChapterSelectFromFlight = useCallback(() => {
+    setIsPaused(true);
+    engineRef.current?.setPaused(true);
+    setShowChapterSelect(true);
+  }, []);
+
+  const handleOpenSettingsFromFlight = useCallback(() => {
+    setIsPaused(true);
+    engineRef.current?.setPaused(true);
+    setShowSettings(true);
+  }, []);
+
+  const handleOpenShelfFromFlight = useCallback(() => {
+    setIsPaused(true);
+    engineRef.current?.setPaused(true);
+    setShowShelf(true);
+  }, []);
+
+  const handleAcceptHorusSign = useCallback(() => {
+    engineRef.current?.acceptHorusSign();
+  }, []);
+
+  const handleTouchInput = useCallback((x: number, y: number, surge: boolean) => {
+    engineRef.current?.setTouchInput(x, y, surge);
+  }, []);
+
   const hasSavedProgress =
     gameState.currentSceneId !== '1_1' ||
     gameState.flags.linesPlayed1_1 > 0 ||
     gameState.completedScenes.length > 0;
-  const unlockedPartsCount = gameState.shelf.filter((s) => s.apparatusUnlocked).length;
+  const unlockedPartsCount = useMemo(
+    () => gameState.shelf.filter((s) => s.apparatusUnlocked).length,
+    [gameState.shelf]
+  );
   const currentDef = getSceneDefinition(gameState.currentSceneId);
   const currentSceneComplete = isSceneComplete(gameState, gameState.currentSceneId);
   const inFlightHud =
@@ -610,13 +854,21 @@ export default function App() {
     Boolean(currentDef?.hasFlight) &&
     (gameState.currentSceneId !== '1_3' || preFlightLaunched);
 
+  const effectiveHud = useMemo(
+    () =>
+      hud.canAdvanceScene === (hud.canAdvanceScene && currentSceneComplete)
+        ? hud
+        : { ...hud, canAdvanceScene: hud.canAdvanceScene && currentSceneComplete },
+    [hud, currentSceneComplete]
+  );
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0b0a08]">
       {/* Dedicated Three.js WebGL Mount (never touched by React children) */}
       <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Main Menu Overlay */}
-      {(screenMode === 'menu' || screenMode === 'transition') && (
+      {/* Main Menu Overlay (hidden during inter-chapter live 3D transition) */}
+      {(screenMode === 'menu' || (screenMode === 'transition' && !chapterTransition)) && (
         <MainMenu
           language={gameState.settings.language}
           hasSavedProgress={hasSavedProgress}
@@ -625,12 +877,24 @@ export default function App() {
           isTransitioning={screenMode === 'transition'}
           heroClickNotice={heroClickNotice}
           isFullscreen={isFullscreen}
+          assetProgress={assetStatus.progress}
+          assetStage={assetStatus.stage}
           onToggleFullscreen={handleToggleFullscreen}
           onStartOrContinue={handleStartOrContinue}
           onOpenChapterSelect={() => setShowChapterSelect(true)}
           onOpenSettings={() => setShowSettings(true)}
           onOpenShelf={() => setShowShelf(true)}
+          onOpenGuide={handleOpenGuide}
           onChangeLanguage={handleChangeLanguage}
+        />
+      )}
+
+      {/* Continuous 8-12s Live Atmospheric Chapter Transition Overlay */}
+      {screenMode === 'transition' && chapterTransition && (
+        <ChapterTransitionOverlay
+          targetSceneId={chapterTransition.targetId}
+          language={gameState.settings.language}
+          progress={chapterTransition.progress}
         />
       )}
 
@@ -643,6 +907,7 @@ export default function App() {
           canAdvance={currentSceneComplete}
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
+          onOpenGuide={handleOpenGuide}
           onOpenMenu={handleReturnToMenu}
           onAdvanceLine={handleAdvanceBookLine}
           onViewGraphic={handleViewBookGraphic}
@@ -658,6 +923,7 @@ export default function App() {
           linesPlayed={gameState.flags.preFlightLines1_3}
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
+          onOpenGuide={handleOpenGuide}
           onOpenMenu={handleReturnToMenu}
           onAdvanceLine={(nextCount) =>
             setGameState((prev) => ({
@@ -675,10 +941,7 @@ export default function App() {
       {/* Live 3D Flight HUD (Chapters 1_3 .. 1_7) */}
       {inFlightHud && (
         <FlightHud
-          hud={{
-            ...hud,
-            canAdvanceScene: hud.canAdvanceScene && currentSceneComplete,
-          }}
+          hud={effectiveHud}
           language={gameState.settings.language}
           isPaused={isPaused}
           isFullscreen={isFullscreen}
@@ -687,26 +950,16 @@ export default function App() {
           onToggleFullscreen={handleToggleFullscreen}
           onTogglePause={handleTogglePause}
           onRestartFlight={handleRestartFlight}
-          onToggleCursorAim={() => engineRef.current?.toggleCursorAim()}
-          onResetCamera={() => engineRef.current?.resetCamera()}
-          onOpenChapterSelect={() => {
-            setIsPaused(true);
-            engineRef.current?.setPaused(true);
-            setShowChapterSelect(true);
-          }}
-          onOpenSettings={() => {
-            setIsPaused(true);
-            engineRef.current?.setPaused(true);
-            setShowSettings(true);
-          }}
-          onOpenShelf={() => {
-            setIsPaused(true);
-            engineRef.current?.setPaused(true);
-            setShowShelf(true);
-          }}
+          onToggleCursorAim={handleToggleCursorAim}
+          onResetCamera={handleResetCamera}
+          onOpenGuide={handleOpenGuide}
+          onOpenChapterSelect={handleOpenChapterSelectFromFlight}
+          onOpenSettings={handleOpenSettingsFromFlight}
+          onOpenShelf={handleOpenShelfFromFlight}
           onReturnToMenu={handleReturnToMenu}
           onNextChapter={handleNextChapter}
-          onTouchInput={(x, y, surge) => engineRef.current?.setTouchInput(x, y, surge)}
+          onAcceptHorusSign={handleAcceptHorusSign}
+          onTouchInput={handleTouchInput}
         />
       )}
 
@@ -718,6 +971,7 @@ export default function App() {
           isHookScene={true}
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
+          onOpenGuide={handleOpenGuide}
           onReturnToMenu={handleReturnToMenu}
         />
       )}
@@ -741,6 +995,7 @@ export default function App() {
           isHookScene={false}
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
+          onOpenGuide={handleOpenGuide}
           onClose={() => setShowShelf(false)}
         />
       )}
@@ -753,6 +1008,19 @@ export default function App() {
           onToggleFullscreen={handleToggleFullscreen}
           onUpdateSettings={handleUpdateSettings}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {/* Universal [F1] Field Guide & Walkthrough Modal */}
+      {showFieldGuide && (
+        <FieldGuideModal
+          currentSceneId={screenMode === 'menu' ? 'menu' : gameState.currentSceneId}
+          hud={inFlightHud ? hud : undefined}
+          inFlight={inFlightHud}
+          language={gameState.settings.language}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          onClose={handleCloseGuide}
         />
       )}
     </div>

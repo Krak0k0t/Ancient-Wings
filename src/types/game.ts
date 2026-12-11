@@ -199,4 +199,55 @@ export interface HudFlightState {
   canAdvanceScene: boolean;
   flightRunId: number;
   cursorAimEnabled: boolean;
+  waypointDistanceM?: number;
+  waypointBearingDeg?: number;
+  setStillnessWarning?: boolean;
+  bossWaveIndex?: number;
+  bossWaveTotal?: number;
+  bossPhaseRemainingSec?: number;
+  bossManeuverHint?: string;
+  bossTargetOk?: boolean;
+  bossBreathingText?: string | null;
+  // Redesigned Full-Body Set Hit-and-Run telemetry
+  bossActiveFace?: 'eyes' | 'nostrils' | 'mouth' | null;
+  bossWeakPointsRemaining?: number;
+  bossWeakPointsTotal?: number;
+  bossTargetLabel?: string | null;
+  bossNearMissFlash?: boolean;
+  bossAntiStallWarning?: boolean;
+  bossCatapultReady?: boolean;
+  bossCrownExposed?: boolean;
+  bossFaceStatus?: {
+    eyes: { hits: number; extinguished: boolean };
+    nostrils: { hits: number; extinguished: boolean };
+    mouth: { hits: number; extinguished: boolean };
+  };
+  bossTelegraph?: {
+    active: boolean;
+    progress: number; // 0..1 countdown toward strike
+    direction: 'top_down' | 'bottom_up' | 'radial_ring' | 'corridor' | 'arm_left' | 'arm_right' | 'spears' | null;
+    label: string;
+    bearingDeg?: number;
+  } | null;
+  bossPillarActive?: boolean;
+  bossSteadinessSec?: number; // 0..4.5
+  bossSteadinessOk?: boolean;
+  bossRollDeg?: number;
+  bossPitchDeg?: number;
+  bossHorusPromptReady?: boolean;
+  bossSafeInNiche?: boolean;
+  bossFailureReason?: string | null;
+  finale?: {
+    active: boolean;
+    shot: 'settle' | 'horus_rise' | 'witness' | 'testimony' | 'return_shelf';
+    subtitleText: string | null;
+    memoryFlashStrength: number;
+    canSkip: boolean;
+    holdSkipProgress: number;
+    titleVisible: boolean;
+    showAdvanceButton: boolean;
+    clayInspected: boolean;
+    starsInspected: boolean;
+    inspectingTarget: 'clay' | 'stars' | null;
+  } | null;
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Maximize2, Minimize2, Pause } from 'lucide-react';
+import { ChevronRight, HelpCircle, Maximize2, Minimize2, Pause } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getUiStrings, isRtlLanguage } from '../i18n/translations';
 import {
@@ -8,12 +8,14 @@ import {
   pickDialogueText,
 } from '../story/part1';
 import { LanguageCode } from '../types/game';
+import { MusicMiniPlayer } from './MusicMiniPlayer';
 
 interface PreFlightDialogueModalProps {
   language: LanguageCode;
   linesPlayed: number;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  onOpenGuide: () => void;
   onOpenMenu: () => void;
   onAdvanceLine: (nextCount: number) => void;
   onLaunchFlight: () => void;
@@ -24,6 +26,7 @@ export const PreFlightDialogueModal: React.FC<PreFlightDialogueModalProps> = ({
   linesPlayed,
   isFullscreen,
   onToggleFullscreen,
+  onOpenGuide,
   onOpenMenu,
   onAdvanceLine,
   onLaunchFlight,
@@ -52,6 +55,18 @@ export const PreFlightDialogueModal: React.FC<PreFlightDialogueModalProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <MusicMiniPlayer language={language} variant="book" />
+          <button
+            type="button"
+            data-testid="open-guide-btn"
+            onClick={onOpenGuide}
+            aria-label={ui.guideHintButton}
+            title={ui.guideHintButton}
+            className="px-2.5 py-2 text-xs font-mono-tabular rounded border border-[#c8964a]/45 bg-[#1b1610] hover:bg-[#2a2117] text-[#ffd993] flex items-center gap-1 whitespace-nowrap"
+          >
+            <HelpCircle className="w-4 h-4" />
+            <span>F1</span>
+          </button>
           <button
             type="button"
             onClick={() => {

@@ -96,6 +96,9 @@ export interface UiStrings {
   cancel: string;
   launchChapter: string;
   replayChapter: string;
+  guideHintButton: string;
+  guideTitle: string;
+  guideBadgeLabel: string;
   graphicsNames: Record<GraphicsQuality, string>;
   difficultyNames: Record<DifficultyLevel, string>;
   actionNames: Record<BindableAction, string>;
@@ -127,7 +130,7 @@ const EN_STRINGS: UiStrings = {
   pressKeyToBind: 'Press key or mouse...',
   resetDefaults: 'Reset Defaults',
   clickHeroHint: 'Click the sycamore falcon to inspect its wing & rudder',
-  controlHint: 'Cursor Aim [F] · LMB Orbit · Wheel Zoom · MMB/Shift+LMB Pan · C Reset Cam · RMB Surge',
+  controlHint: 'Cursor Aim [F] · LMB Orbit · Wheel Zoom · C Reset Cam · RMB Surge · F1 Guide',
   altLabel: 'ALT',
   speedLabel: 'SPD',
   windLabel: 'WIND',
@@ -167,6 +170,9 @@ const EN_STRINGS: UiStrings = {
   cancel: 'Cancel',
   launchChapter: 'Launch Chapter',
   replayChapter: 'Replay Chapter',
+  guideHintButton: 'Guide [F1]',
+  guideTitle: 'Expedition Field Guide & Boss Tactics',
+  guideBadgeLabel: 'Walkthrough & Lore',
   graphicsNames: {
     low: 'Low',
     balanced: 'Balanced',
@@ -220,7 +226,7 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     pressKeyToBind: 'Нажмите клавишу или кнопку мыши...',
     resetDefaults: 'Сбросить',
     clickHeroHint: 'Нажмите на планёр-сокол, чтобы испытать крылья и плавник',
-    controlHint: 'Курсор-наведение [F] · ЛКМ Орбита · Колесо Зум · СКМ/Shift+ЛКМ Панорама · C Сброс камеры · ПКМ Порыв',
+    controlHint: 'Курсор [F] · ЛКМ Орбита · Колесо Зум · C Камера · ПКМ Порыв · F1 Подсказка',
     altLabel: 'ВЫС',
     speedLabel: 'СКР',
     windLabel: 'ВЕТЕР',
@@ -260,6 +266,9 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     cancel: 'Отмена',
     launchChapter: 'Запустить главу',
     replayChapter: 'Переиграть главу',
+    guideHintButton: 'Подсказка [F1]',
+    guideTitle: 'Полевой справочник · Как пройти',
+    guideBadgeLabel: 'Прохождение и лор',
     graphicsNames: {
       low: 'Низкая',
       balanced: 'Сбалансированная',

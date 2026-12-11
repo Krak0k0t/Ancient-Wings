@@ -195,3 +195,13 @@ test('selectChapter initializes entry conditions cleanly and preserves completed
   assert.ok(replaying3.unlockedChapters.includes('1_7'));
 });
 
+import { themeToTrack } from '../audio/soundEngine';
+
+test('themeToTrack routes boss_set to seth.ogg, silence_horus to null, and all other Part 1 chapters to necropolis.ogg', () => {
+  assert.equal(themeToTrack('boss_set'), 'seth');
+  assert.equal(themeToTrack('silence_horus'), null);
+  for (const theme of ['menu', 'excavation', 'workshop', 'flight_dawn', 'portal_duat', 'memphis', 'hook'] as const) {
+    assert.equal(themeToTrack(theme), 'necropolis');
+  }
+});
+

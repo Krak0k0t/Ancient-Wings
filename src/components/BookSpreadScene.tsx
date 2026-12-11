@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronRight, Eye, Maximize2, Minimize2, Pause } from 'lucide-react';
+import { Check, ChevronRight, Eye, HelpCircle, Maximize2, Minimize2, Pause } from 'lucide-react';
 import { getUiStrings, isRtlLanguage } from '../i18n/translations';
 import {
   CHAPTER_1_1_GRAPHICS,
@@ -13,6 +13,7 @@ import {
 import { ChapterProgressFlags, LanguageCode, SceneId } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 import { ArchivalIllustration } from './ArchivalGraphics';
+import { MusicMiniPlayer } from './MusicMiniPlayer';
 
 interface BookSpreadSceneProps {
   sceneId: '1_1' | '1_2';
@@ -21,6 +22,7 @@ interface BookSpreadSceneProps {
   canAdvance: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  onOpenGuide: () => void;
   onOpenMenu: () => void;
   onAdvanceLine: (sceneId: '1_1' | '1_2', nextCount: number) => void;
   onViewGraphic: (sceneId: '1_1' | '1_2', graphicId: string) => void;
@@ -35,6 +37,7 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
   canAdvance,
   isFullscreen,
   onToggleFullscreen,
+  onOpenGuide,
   onOpenMenu,
   onAdvanceLine,
   onViewGraphic,
@@ -53,6 +56,8 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
   const [selectedGraphicIdx, setSelectedGraphicIdx] = useState(0);
   const [highlightedNode, setHighlightedNode] = useState<'wing' | 'weight' | 'fin' | null>(null);
   const [showCanonical, setShowCanonical] = useState(false);
+  const [lanternPos, setLanternPos] = useState<{ x: number; y: number }>({ x: 50, y: 45 });
+  const [scaleDraft, setScaleDraft] = useState(0);
 
   const activeGraphic = graphics[selectedGraphicIdx] ?? graphics[0];
   const visibleLinesCount = Math.max(1, playedCount);
@@ -107,6 +112,7 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <MusicMiniPlayer language={language} variant="book" />
           {language !== 'ru' && (
             <button
               type="button"
@@ -119,6 +125,17 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
               {showCanonical ? 'RU ✓' : 'RU'}
             </button>
           )}
+          <button
+            type="button"
+            data-testid="open-guide-btn"
+            onClick={onOpenGuide}
+            aria-label={ui.guideHintButton}
+            title={ui.guideHintButton}
+            className="px-2.5 py-2 text-xs font-mono-tabular rounded border border-[#c8964a]/45 bg-[#1b1610] hover:bg-[#2a2117] text-[#ffd993] flex items-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <HelpCircle className="w-4 h-4" />
+            <span>F1</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -229,11 +246,49 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
 
           {activeGraphic && (
             <div className="space-y-2.5">
-              <ArchivalIllustration
-                graphicId={activeGraphic.id}
-                language={language}
-                highlightedNode={sceneId === '1_2' ? highlightedNode : null}
-              />
+              <div
+                onPointerMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+                  const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+                  if (sceneId === '1_1') {
+                    setLanternPos({ x, y });
+                  } else {
+                    setScaleDraft(((x - 50) / 50) * 6.5);
+                  }
+                }}
+                onPointerLeave={() => {
+                  setLanternPos({ x: 50, y: 45 });
+                  setScaleDraft(0);
+                }}
+                className="relative rounded overflow-hidden"
+              >
+                <ArchivalIllustration
+                  graphicId={activeGraphic.id}
+                  language={language}
+                  highlightedNode={sceneId === '1_2' ? highlightedNode : null}
+                />
+                {sceneId === '1_1' && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="excavation-lantern-beam"
+                    className="pointer-events-none absolute inset-0 transition-opacity duration-150"
+                    style={{
+                      background: `radial-gradient(circle 145px at ${lanternPos.x}% ${lanternPos.y}%, rgba(255, 218, 140, 0.2), rgba(226, 154, 64, 0.06) 44%, rgba(14, 10, 6, 0.5) 75%)`,
+                    }}
+                  />
+                )}
+                {sceneId === '1_2' && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 82% 18%, rgba(255, 198, 108, 0.14), rgba(10, 8, 6, 0.28) 70%)',
+                    }}
+                  />
+                )}
+              </div>
               <div>
                 <h2 className="font-display text-sm sm:text-base text-[#f0d8af]">
                   {isRu ? activeGraphic.titleRu : activeGraphic.titleEn}
@@ -245,12 +300,43 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
             </div>
           )}
 
-          {/* Mandatory 3-Node Verification Mechanic in Chapter 1_2 */}
-          {sceneId === '1_2' && (
-            <div className="mt-4 pt-4 border-t border-[#c8964a]/25 space-y-2.5">
-              <div className="text-xs uppercase tracking-wider text-[#e2b05e] font-medium">
-                {ui.verifyNodesTitle}
-              </div>
+          {/* Mandatory 3-Node Verification Mechanic in Chapter 1_2 + Candle-Draft Balance Scale */}
+          {sceneId === '1_2' && (() => {
+            const vCount =
+              (flags.verifiedNodes1_2.wing ? 1 : 0) +
+              (flags.verifiedNodes1_2.weight ? 1 : 0) +
+              (flags.verifiedNodes1_2.fin ? 1 : 0);
+            const baseTilt = vCount === 3 ? 0 : (3 - vCount) * 4.2 * (flags.verifiedNodes1_2.wing ? -0.6 : 1);
+            const beamDeg = baseTilt + scaleDraft * (vCount === 3 ? 0.22 : 0.75);
+            return (
+              <div className="mt-4 pt-4 border-t border-[#c8964a]/25 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs uppercase tracking-wider text-[#e2b05e] font-medium">
+                    {ui.verifyNodesTitle}
+                  </div>
+                  <div
+                    data-testid="workshop-balance-scale"
+                    title={isRu ? 'Весы равновесия (реагируют на порыв свечи)' : 'Balance scale (sensitive to candle draft)'}
+                    className="flex items-center gap-2 text-[10.5px] font-mono-tabular text-[#cdb896]"
+                  >
+                    <svg width="58" height="20" viewBox="0 0 58 20" className="overflow-visible">
+                      <line x1="29" y1="18" x2="29" y2="6" stroke="#c8964a" strokeWidth="1.4" />
+                      <line x1="22" y1="18" x2="36" y2="18" stroke="#c8964a" strokeWidth="1.4" />
+                      <g
+                        style={{
+                          transform: `rotate(${beamDeg.toFixed(1)}deg)`,
+                          transformOrigin: '29px 6px',
+                          transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                      >
+                        <line x1="8" y1="6" x2="50" y2="6" stroke={vCount === 3 ? '#9de096' : '#f0c77c'} strokeWidth="1.6" />
+                        <circle cx="8" cy="11" r="2.6" fill={vCount === 3 ? '#9de096' : '#c8964a'} />
+                        <circle cx="50" cy="11" r="2.6" fill={vCount === 3 ? '#9de096' : '#c8964a'} />
+                      </g>
+                    </svg>
+                    <span>{vCount === 3 ? (isRu ? 'РОВНО' : 'BALANCED') : `${beamDeg > 0 ? '+' : ''}${beamDeg.toFixed(1)}°`}</span>
+                  </div>
+                </div>
               {(
                 [
                   { key: 'wing', label: ui.nodeWing },
@@ -286,8 +372,9 @@ export const BookSpreadScene: React.FC<BookSpreadSceneProps> = ({
                   </div>
                 );
               })}
-            </div>
-          )}
+              </div>
+            );
+          })()}
 
           {/* Completion Checklist Status & Next Chapter Action */}
           <div className="mt-auto pt-4 flex items-center justify-between gap-3 border-t border-[#c8964a]/20">

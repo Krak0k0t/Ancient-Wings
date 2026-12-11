@@ -1,9 +1,10 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { BookOpen, Globe, ListOrdered, Maximize2, Minimize2, Play, RotateCcw, Settings } from 'lucide-react';
+import { BookOpen, Globe, HelpCircle, ListOrdered, Maximize2, Minimize2, Play, RotateCcw, Settings } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getUiStrings, isRtlLanguage, LANGUAGES } from '../i18n/translations';
 import { LanguageCode, SceneId } from '../types/game';
+import { MusicMiniPlayer } from './MusicMiniPlayer';
 
 interface MainMenuProps {
   language: LanguageCode;
@@ -13,11 +14,14 @@ interface MainMenuProps {
   isTransitioning: boolean;
   heroClickNotice: boolean;
   isFullscreen: boolean;
+  assetProgress?: number;
+  assetStage?: 'textures' | 'world' | 'shaders' | 'ready';
   onToggleFullscreen: () => void;
   onStartOrContinue: (continueSaved: boolean) => void;
   onOpenChapterSelect: () => void;
   onOpenSettings: () => void;
   onOpenShelf: () => void;
+  onOpenGuide: () => void;
   onChangeLanguage: (lang: LanguageCode) => void;
 }
 
@@ -29,11 +33,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   isTransitioning,
   heroClickNotice,
   isFullscreen,
+  assetProgress = 1,
+  assetStage = 'ready',
   onToggleFullscreen,
   onStartOrContinue,
   onOpenChapterSelect,
   onOpenSettings,
   onOpenShelf,
+  onOpenGuide,
   onChangeLanguage,
 }) => {
   const ui = getUiStrings(language);
@@ -73,17 +80,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </select>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onToggleFullscreen();
-          }}
-          aria-label={isFullscreen ? ui.exitFullscreen : ui.fullscreen}
-          className="pointer-events-auto p-2.5 rounded border border-[#c8964a]/35 bg-[#14100b]/85 hover:bg-[#241c13] text-[#efe6d5] transition-colors"
-        >
-          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <MusicMiniPlayer language={language} variant="menu" />
+          <button
+            type="button"
+            data-testid="open-guide-btn"
+            onClick={onOpenGuide}
+            aria-label={ui.guideHintButton}
+            title={ui.guideHintButton}
+            className="pointer-events-auto px-2.5 py-2 rounded border border-[#c8964a]/45 bg-[#14100b]/85 hover:bg-[#241c13] text-xs font-mono-tabular text-[#ffd993] flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <HelpCircle className="w-4 h-4" />
+            <span>F1</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onToggleFullscreen();
+            }}
+            aria-label={isFullscreen ? ui.exitFullscreen : ui.fullscreen}
+            className="pointer-events-auto p-2.5 rounded border border-[#c8964a]/35 bg-[#14100b]/85 hover:bg-[#241c13] text-[#efe6d5] transition-colors"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
 
       {/* Left-Third Asymmetric Title Lockup & Menu Actions (leaving 3D Pylon & Glider unobstructed!) */}
@@ -203,6 +224,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               : 'The sycamore wings and vertical rudder fin responded.'
             : ui.clickHeroHint}
         </p>
+
+        {assetProgress < 1 && (
+          <div data-testid="asset-readiness-bar" className="space-y-1 pt-0.5">
+            <div className="flex items-center justify-between text-[10px] font-mono-tabular text-[#c8964a]">
+              <span>
+                {language === 'ru'
+                  ? assetStage === 'textures'
+                    ? 'Подготовка фактур...'
+                    : assetStage === 'world'
+                      ? 'Сборка долины Нила...'
+                      : 'Компиляция шейдеров...'
+                  : assetStage === 'textures'
+                    ? 'Preparing procedural textures...'
+                    : assetStage === 'world'
+                      ? 'Building Nile valley...'
+                      : 'Warming shaders...'}
+              </span>
+              <span>{Math.round(assetProgress * 100)}%</span>
+            </div>
+            <div className="h-1 w-full rounded-full bg-[#241b12] overflow-hidden">
+              <div
+                className="h-full bg-[#d9a654] transition-all duration-150"
+                style={{ width: `${Math.round(assetProgress * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Clean Inline Control Hint */}
